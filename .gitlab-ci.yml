@@ -1,4 +1,4 @@
-# Copyright (C) 2016-2025 Simon Josefsson
+# Copyright (C) 2016-2026 Simon Josefsson
 
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -359,6 +359,21 @@ B-Fedora43-ASAN/UBSan:
   - make V=1 -C examples CFLAGS="$CFLAGS -Wall -Wextra -Werror"
   - make V=1 -j$(nproc) check VERBOSE=t
 
+B-Fedora44-MSAN: # https://clang.llvm.org/docs/MemorySanitizer.html
+  stage: build
+  image: fedora:44
+  before_script:
+  - dnf install -y wget make
+  - dnf install -y git autoconf automake libtool gettext-devel patch gperf
+  - dnf install -y libunistring-devel valgrind gengetopt help2man
+  - dnf install -y texinfo gtk-doc
+  - dnf install -y clang
+  script:
+  - !reference [.gnulib-fetch, script]
+  - time ./bootstrap --skip-po --no-git
+  - ./configure --disable-doc CC="clang" CFLAGS="-O0 -g -fsanitize=memory -fno-omit-frame-pointer -fno-optimize-sibling-calls -fsanitize-memory-track-origins=2" --with-included-libunistring --disable-shared --enable-static
+  - make V=1 -j$(nproc) check VERBOSE=t
+
 B-Fedora43-clang-analyzer:
   stage: build
   image: fedora:43
@@ -426,13 +441,13 @@ Coverity:
       - cov-int/*.txt
 
 # https://docs.gitlab.com/ci/runners/hosted_runners/macos/
-B-macOS14Xcode15:
+B-macOS15Xcode16:
   rules:
   - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   - if: $LIBIDN2_CI_RUN_MACOS_JOBS
   stage: build
-  image: macos-14-xcode-15
+  image: macos-15-xcode-16
   tags: [ saas-macos-medium-m1 ]
   variables:
     HOMEBREW_NO_AUTO_UPDATE: 1
@@ -452,13 +467,13 @@ B-macOS14Xcode15:
   - time make V=1 dist
   - !reference [.save-artifacts, script]
 
-B-macOS15Xcode16:
+B-macOS26Xcode26:
   rules:
   - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   - if: $LIBIDN2_CI_RUN_MACOS_JOBS
   stage: build
-  image: macos-15-xcode-16
+  image: macos-26-xcode-26
   tags: [ saas-macos-large-m2pro ]
   variables:
     HOMEBREW_NO_AUTO_UPDATE: 1
@@ -478,12 +493,12 @@ B-macOS15Xcode16:
   - time make V=1 dist
   - !reference [.save-artifacts, script]
 
-macOS15Xcode16:
+macOS26Xcode26:
   rules:
   - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   - if: $LIBIDN2_CI_RUN_MACOS_JOBS
-  image: macos-15-xcode-16
+  image: macos-26-xcode-26
   tags: [ saas-macos-medium-m1 ]
   stage: test
   needs: [B-Trisquel11]
@@ -495,6 +510,23 @@ macOS15Xcode16:
   - ./configure --enable-gcc-warnings=error WERROR_CFLAGS="-Wno-error=unused-value -Wno-error=format-nonliteral -Wno-error=attributes -Wno-error=char-subscripts"
   - make syntax-check
   - time make -j$(nproc) check V=1 VERBOSE=t
+
+FreeBSD:
+  rules:
+  - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  - if: $LIBIDN2_CI_RUN_FREEBSD_JOBS
+  tags: [ freebsd ]
+  needs: [B-Trisquel11]
+  stage: test
+  before_script:
+  - uname -a
+  - sysctl hw
+  script:
+  - gzip -cd out/b-trisquel11/*-*.tar.gz | tar xf -
+  - cd $(gzip -cd out/b-trisquel11/*-*.tar.gz | tar tf - | head -n1)
+  - time ./configure --enable-gcc-warnings
+  - time make -k -j$(sysctl hw.ncpu|sed 's/.*[:= ]//') check V=1 VERBOSE=t
 
 OpenBSD:
   rules:
@@ -511,7 +543,7 @@ OpenBSD:
   - gzip -cd out/b-trisquel11/*-*.tar.gz | tar xf -
   - cd $(gzip -cd out/b-trisquel11/*-*.tar.gz | tar tf - | head -n1)
   - time ./configure --enable-gcc-warnings
-  - time make check V=1 VERBOSE=t
+  - time make -k -j$(sysctl hw.ncpu|sed 's/.*[:= ]//') check V=1 VERBOSE=t
 
 B-MinGW64:
   stage: build
@@ -1064,7 +1096,7 @@ Ubuntu-rolling:
   needs: [B-Trisquel11]
   before_script:
   - apt-get update -q
-  - apt-get install -y -q git make gcc gtk-doc-tools texinfo texlive texlive-plain-generic dblatex
+  - apt-get install -y -q git make gcc libc-dev gtk-doc-tools texinfo texlive texlive-plain-generic dblatex
   script:
   - tar xfa out/b-trisquel11/*-*.tar.gz
   - cd $(tar tfa out/b-trisquel11/*-*.tar.gz | head -n1)
